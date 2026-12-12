@@ -170,6 +170,39 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/trafficButton"
+        android:layout_width="76dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:insetLeft="0dp"
+        android:insetRight="0dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
+        android:text="@string/traffic_on"
+        android:textAllCaps="false"
+        android:textSize="12sp"
+        android:textColor="@color/nav_white"
+        app:backgroundTint="@color/nav_blue_dark"
+        app:cornerRadius="24dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/mapModeButton" />
+
+    <TextView
+        android:id="@+id/gpsQuality"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_hint_card"
+        android:text="@string/gps_no_signal"
+        android:textColor="@color/nav_white"
+        android:textSize="12sp"
+        android:accessibilityLiveRegion="none"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/tripProgressCard" />
+
     <com.mapbox.navigation.ui.components.voice.view.MapboxSoundButton
         android:id="@+id/soundButton"
         android:layout_width="wrap_content"
@@ -178,7 +211,7 @@
         android:layout_marginEnd="16dp"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/mapModeButton" />
+        app:layout_constraintTop_toBottomOf="@id/trafficButton" />
 
     <com.mapbox.navigation.ui.components.maps.camera.view.MapboxRouteOverviewButton
         android:id="@+id/routeOverview"
