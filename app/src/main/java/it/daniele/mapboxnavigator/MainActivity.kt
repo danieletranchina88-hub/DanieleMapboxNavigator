@@ -170,7 +170,7 @@ class MainActivity : AppCompatActivity() {
             val accuracy = lastRawAccuracy
             binding.gpsQuality.text = when {
                 lastRawFixTime == 0L || age > 10_000L -> getString(R.string.gps_no_signal)
-                accuracy == null || !accuracy.isFinite() || accuracy > 35.0 -> getString(R.string.gps_weak_signal)
+                accuracy == null || !accuracy.isFinite() || accuracy !in 0.0..35.0 -> getString(R.string.gps_weak_signal)
                 else -> getString(R.string.gps_accuracy, accuracy.toInt())
             }
             binding.gpsQuality.postDelayed(this, 1_000L)
@@ -247,7 +247,15 @@ class MainActivity : AppCompatActivity() {
 
     private val locationObserver = object : LocationObserver {
         override fun onNewRawLocation(rawLocation: Location) {
-            lastRawFixTime = SystemClock.elapsedRealtime()
+            val now = SystemClock.elapsedRealtime()
+            val age = System.currentTimeMillis() - rawLocation.timestamp
+            // A cached fix must not be presented as a fresh GPS sample.
+            val fixTime = rawLocation.monotonicTimestamp?.let { it / 1_000_000L }
+                ?.takeIf { it in 1L..now }
+                ?: (now - age.coerceAtLeast(0L)).takeIf { age in 0L..10_000L }
+                ?: 0L
+            if (fixTime < lastRawFixTime) return
+            lastRawFixTime = fixTime
             lastRawAccuracy = rawLocation.horizontalAccuracy
             lastRawSpeed = rawLocation.speed
         }
@@ -366,6 +374,8 @@ class MainActivity : AppCompatActivity() {
 
             override fun onDetached(mapboxNavigation: MapboxNavigation) {
                 navigationAttached = false
+                routeRequestGeneration++
+                binding.routeLoading.visibility = View.GONE
                 mapboxNavigation.unregisterRoutesObserver(routesObserver)
                 mapboxNavigation.unregisterLocationObserver(locationObserver)
                 mapboxNavigation.unregisterRouteProgressObserver(routeProgressObserver)
@@ -704,10 +714,12 @@ class MainActivity : AppCompatActivity() {
     private fun initializeControls() {
         binding.stop.setOnClickListener { stopActiveGuidance() }
         binding.recenter.setOnClickListener {
+            if (!firstLocationReceived) return@setOnClickListener
             navigationCamera.requestNavigationCameraToFollowing()
             binding.routeOverview.showTextAndExtend(BUTTON_ANIMATION_DURATION)
         }
         binding.routeOverview.setOnClickListener {
+            if (!activeGuidance) return@setOnClickListener
             navigationCamera.requestNavigationCameraToOverview()
             binding.recenter.showTextAndExtend(BUTTON_ANIMATION_DURATION)
         }
@@ -805,13 +817,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (activeGuidance || !navigationAttached) return
+        val requestGeneration = ++routeRequestGeneration
+        binding.routeLoading.visibility = View.GONE
         val originLocation = navigationLocationProvider.lastLocation
         if (originLocation == null || !hasUsableFix()) {
             Toast.makeText(this, R.string.gps_not_ready, Toast.LENGTH_SHORT).show()
             return
         }
 
-        val requestGeneration = ++routeRequestGeneration
         showDestinationMarker(destination)
         val origin = Point.fromLngLat(originLocation.longitude, originLocation.latitude)
         showStatus(getString(R.string.route_calculating), persist = true)
