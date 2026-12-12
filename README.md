@@ -2,7 +2,7 @@
 
 Navigatore Android personale basato su Mapbox Navigation SDK. Usa la posizione reale del telefono e offre un'esperienza turn-by-turn completa in italiano.
 
-## Funzioni incluse (v0.2.0)
+## Funzioni incluse (v0.3.0 — in verifica)
 
 - GPS reale con map matching sulla strada.
 - Barra di ricerca Mapbox con suggerimenti per indirizzi, luoghi e punti di interesse.
@@ -19,6 +19,24 @@ Navigatore Android personale basato su Mapbox Navigation SDK. Usa la posizione r
 - Stile Mapbox Navigation automatico chiaro/scuro in base al tema del telefono.
 - Supporto Android 6.0+ (`minSdk 23`) e dispositivi Android con pagine di memoria da 16 KB.
 - Workflow GitHub Actions manuale per produrre un APK di debug scaricabile.
+
+## Novità v0.3.0
+
+- Layer Mapbox Traffic attivabile: verde (scorrevole), giallo (moderato), arancio (intenso), rosso (grave), viola (chiusura segnalata). Una strada senza colore non implica assenza di traffico.
+- La copertura e la frequenza dei dati dipendono da Mapbox e dalla connessione; il layer non è un servizio di emergenza.
+- Modalità 3D con inquadratura adattiva delle manovre; la modalità 2D conserva la visuale dall'alto anche durante il tracking.
+- Indicatore GPS con stima dell'accuratezza orizzontale, avviso di segnale debole o assente e controllo dell'età del fix prima di calcolare un percorso.
+- Vincolo della direzione iniziale applicato soltanto quando il dispositivo si muove e il fix è sufficientemente accurato.
+- Le risposte di routing superate da una richiesta successiva non avviano una navigazione indesiderata.
+- La parte già percorsa della rotta viene aggiornata con la posizione dell'indicatore.
+
+### Verifica prima dell'uso su strada
+
+1. Eseguire lint, unit test e assembleDebug con il workflow APK.
+2. Su un dispositivo reale, verificare permessi negati, GPS approssimativo, perdita e recupero del segnale, ricerca di più destinazioni in rapida successione e annullamento della ricerca.
+3. Verificare che i pulsanti 2D/3D, traffico, panoramica e ricentramento funzionino con orientamento verticale e orizzontale.
+4. Verificare layer e colori in una zona coperta dal servizio Mapbox, nonché l'aggiornamento della linea già percorsa.
+5. Con un passeggero o in un ambiente controllato, verificare ricalcolo, manovre vocali e recupero da perdita di rete. Non usare l'app come unico riferimento fino alla validazione.
 
 ## Requisiti
 
