@@ -4,23 +4,44 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
+import com.mapbox.maps.extension.style.layers.addLayer
+import com.mapbox.maps.extension.style.layers.generated.lineLayer
+import com.mapbox.maps.extension.style.layers.generated.LineLayer
+import com.mapbox.maps.extension.style.layers.getLayerAs
+import com.mapbox.maps.extension.style.sources.addSource
+import com.mapbox.maps.extension.style.sources.generated.vectorSource
+import com.mapbox.maps.extension.style.expressions.generated.Expression.Companion.eq
+import com.mapbox.maps.extension.style.expressions.generated.Expression.Companion.get
+import com.mapbox.maps.extension.style.expressions.generated.Expression.Companion.literal
+import com.mapbox.maps.extension.style.layers.properties.generated.Visibility
+import com.mapbox.maps.plugin.locationcomponent.OnIndicatorPositionChangedListener
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
+import com.mapbox.android.gestures.MoveGestureDetector
+import com.mapbox.api.directions.v5.DirectionsCriteria
 import com.mapbox.api.directions.v5.models.Bearing
 import com.mapbox.api.directions.v5.models.RouteOptions
 import com.mapbox.bindgen.Expected
+import com.mapbox.bindgen.Value
 import com.mapbox.common.MapboxOptions
 import com.mapbox.common.location.Location
 import com.mapbox.geojson.Point
@@ -28,11 +49,9 @@ import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.EdgeInsets
 import com.mapbox.maps.ImageHolder
 import com.mapbox.maps.Style
-import com.mapbox.maps.extension.style.expressions.generated.Expression.Companion.eq
-import com.mapbox.maps.extension.style.expressions.generated.Expression.Companion.get
-import com.mapbox.maps.extension.style.expressions.generated.Expression.Companion.literal
-import com.mapbox.maps.extension.style.layers.addLayerBelow
-import com.mapbox.maps.extension.style.layers.generated.fillExtrusionLayer
+import com.mapbox.maps.extension.style.sources.generated.rasterDemSource
+import com.mapbox.maps.extension.style.style
+import com.mapbox.maps.extension.style.terrain.generated.terrain
 import com.mapbox.maps.plugin.LocationPuck2D
 import com.mapbox.maps.plugin.animation.camera
 import com.mapbox.maps.plugin.annotation.annotations
@@ -41,6 +60,7 @@ import com.mapbox.maps.plugin.annotation.generated.CircleAnnotationOptions
 import com.mapbox.maps.plugin.annotation.generated.createCircleAnnotationManager
 import com.mapbox.maps.plugin.attribution.attribution
 import com.mapbox.maps.plugin.compass.compass
+import com.mapbox.maps.plugin.gestures.OnMoveListener
 import com.mapbox.maps.plugin.gestures.gestures
 import com.mapbox.maps.plugin.locationcomponent.location
 import com.mapbox.maps.plugin.logo.logo
@@ -71,8 +91,8 @@ import com.mapbox.navigation.tripdata.progress.model.EstimatedTimeToArrivalForma
 import com.mapbox.navigation.tripdata.progress.model.PercentDistanceTraveledFormatter
 import com.mapbox.navigation.tripdata.progress.model.TimeRemainingFormatter
 import com.mapbox.navigation.tripdata.progress.model.TripProgressUpdateFormatter
+import com.mapbox.navigation.tripdata.speedlimit.api.MapboxSpeedInfoApi
 import com.mapbox.navigation.ui.base.util.MapboxNavigationConsumer
-import com.mapbox.navigation.ui.maps.NavigationStyles
 import com.mapbox.navigation.ui.maps.camera.NavigationCamera
 import com.mapbox.navigation.ui.maps.camera.data.MapboxNavigationViewportDataSource
 import com.mapbox.navigation.ui.maps.camera.lifecycle.NavigationBasicGesturesHandler
@@ -108,7 +128,10 @@ import com.mapbox.search.ui.view.CommonSearchViewConfiguration
 import com.mapbox.search.ui.view.DistanceUnitType
 import com.mapbox.search.ui.view.SearchResultsView
 import it.daniele.mapboxnavigator.databinding.ActivityMainBinding
+import it.daniele.mapboxnavigator.databinding.SheetMapCustomizationBinding
+import it.daniele.mapboxnavigator.databinding.SheetRouteChoiceBinding
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Navigatore turn-by-turn con ricerca Mapbox, edifici 3D e posizione GPS reale.
@@ -121,8 +144,23 @@ class MainActivity : AppCompatActivity() {
         private const val BUTTON_ANIMATION_DURATION = 1_500L
         private const val PALERMO_LONGITUDE = 13.3615
         private const val PALERMO_LATITUDE = 38.1157
-        private const val BUILDINGS_LAYER_ID = "daniele-3d-buildings"
-        private const val ROAD_LABEL_LAYER_ID = "road-label-navigation"
+        private const val STANDARD_STYLE_IMPORT_ID = "basemap"
+        private const val TERRAIN_SOURCE_ID = "daniele-terrain-dem"
+        private const val TERRAIN_TILESET_URL = "mapbox://mapbox.mapbox-terrain-dem-v1"
+        private const val TERRAIN_EXAGGERATION = 1.3
+        private const val LIGHT_PRESET_DAWN = "dawn"
+        private const val LIGHT_PRESET_DAY = "day"
+        private const val LIGHT_PRESET_DUSK = "dusk"
+        private const val LIGHT_PRESET_NIGHT = "night"
+        private const val STYLE_THEME_DEFAULT = "default"
+        private const val STYLE_THEME_FADED = "faded"
+        private const val STYLE_THEME_MONOCHROME = "monochrome"
+        private const val AUTO_FOLLOW_DELAY_MS = 6_000L
+        private const val APPEARANCE_PREFS_NAME = "map_appearance"
+        private const val KEY_LIGHT_PRESET = "light_preset"
+        private const val KEY_STYLE_THEME = "style_theme"
+        private const val TRAFFIC_SOURCE_ID = "daniele-live-traffic"
+        private val TRAFFIC_COLORS = mapOf("low" to "#159957", "moderate" to "#E9A600", "heavy" to "#EA591C", "severe" to "#BA2336")
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -137,8 +175,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var voiceInstructionsPlayer: MapboxVoiceInstructionsPlayer
     private lateinit var searchEngineUiAdapter: SearchEngineUiAdapter
     private lateinit var destinationAnnotationManager: CircleAnnotationManager
+    private lateinit var distanceFormatterOptions: DistanceFormatterOptions
 
     private val routeArrowApi = MapboxRouteArrowApi()
+    private val speedInfoApi = MapboxSpeedInfoApi()
     private val navigationLocationProvider = NavigationLocationProvider()
     private var firstLocationReceived = false
     private var navigationAttached = false
@@ -146,6 +186,40 @@ class MainActivity : AppCompatActivity() {
     private var activeGuidance = false
     private var ignoreSearchTextChanges = false
     private var threeDimensionalMode = true
+    private var trafficVisible = true
+    private var routeRequestGeneration = 0L
+    private var lastRawFixTime = 0L
+    private var lastRawAccuracy: Double? = null
+    private var lastRawSpeed: Double? = null
+    private var routeChoiceDialog: BottomSheetDialog? = null
+    private var explicitOverview = false
+    private val gpsWatchdog = object : Runnable {
+        override fun run() {
+            val age = SystemClock.elapsedRealtime() - lastRawFixTime
+            val accuracy = lastRawAccuracy
+            binding.gpsQuality.text = when {
+                lastRawFixTime == 0L || age > 10_000L -> getString(R.string.gps_no_signal)
+                accuracy == null || !accuracy.isFinite() || accuracy !in 0.0..35.0 -> getString(R.string.gps_weak_signal)
+                else -> getString(R.string.gps_accuracy, accuracy.roundToInt())
+            }
+            if (!hasUsableFix()) binding.speedInfoView.visibility = View.GONE
+            binding.gpsQuality.postDelayed(this, 1_000L)
+        }
+    }
+    private val indicatorPositionListener = OnIndicatorPositionChangedListener { point ->
+        if (activeGuidance) {
+            binding.mapView.mapboxMap.style?.let { style ->
+                routeLineView.renderRouteLineUpdate(style, routeLineApi.updateTraveledRouteLine(point))
+            }
+        }
+    }
+    private var currentLightPreset = LIGHT_PRESET_DAY
+    private var currentStyleTheme = STYLE_THEME_DEFAULT
+
+    private val autoFollowHandler = Handler(Looper.getMainLooper())
+    private val returnToFollowingRunnable = Runnable {
+        if (activeGuidance && !explicitOverview && firstLocationReceived) navigationCamera.requestNavigationCameraToFollowing()
+    }
 
     private val pixelDensity = Resources.getSystem().displayMetrics.density
     private val overviewPadding: EdgeInsets by lazy {
@@ -208,7 +282,18 @@ class MainActivity : AppCompatActivity() {
         }
 
     private val locationObserver = object : LocationObserver {
-        override fun onNewRawLocation(rawLocation: Location) = Unit
+        override fun onNewRawLocation(rawLocation: Location) {
+            val now = SystemClock.elapsedRealtime()
+            val age = System.currentTimeMillis() - rawLocation.timestamp
+            val fixTime = rawLocation.monotonicTimestamp?.let { it / 1_000_000L }
+                ?.takeIf { it in 1L..now }
+                ?: (now - age.coerceAtLeast(0L)).takeIf { age in 0L..10_000L }
+                ?: 0L
+            if (fixTime < lastRawFixTime) return
+            lastRawFixTime = fixTime
+            lastRawAccuracy = rawLocation.horizontalAccuracy
+            lastRawSpeed = rawLocation.speed
+        }
 
         override fun onNewLocationMatcherResult(locationMatcherResult: LocationMatcherResult) {
             val enhancedLocation = locationMatcherResult.enhancedLocation
@@ -220,7 +305,18 @@ class MainActivity : AppCompatActivity() {
             viewportDataSource.onLocationChanged(enhancedLocation)
             viewportDataSource.evaluate()
 
-            if (!firstLocationReceived) {
+            val speedInfo = speedInfoApi.updatePostedAndCurrentSpeed(
+                locationMatcherResult,
+                distanceFormatterOptions
+            )
+            if (speedInfo != null && hasUsableFix()) {
+                binding.speedInfoView.visibility = View.VISIBLE
+                binding.speedInfoView.render(speedInfo)
+            } else {
+                binding.speedInfoView.visibility = View.GONE
+            }
+
+            if (!firstLocationReceived && hasUsableFix()) {
                 firstLocationReceived = true
                 showStatus(getString(R.string.map_hint_ready), persist = true)
                 navigationCamera.requestNavigationCameraToFollowing(
@@ -250,7 +346,7 @@ class MainActivity : AppCompatActivity() {
         val maneuvers = maneuverApi.getManeuvers(routeProgress)
         maneuvers.fold(
             { error ->
-                Toast.makeText(this, error.errorMessage, Toast.LENGTH_SHORT).show()
+                Log.w("DanieleNavigator", "Maneuver unavailable: ${error.errorMessage}")
             },
             {
                 binding.maneuverView.visibility = View.VISIBLE
@@ -324,6 +420,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun onDetached(mapboxNavigation: MapboxNavigation) {
                 navigationAttached = false
+                routeRequestGeneration++
+                routeChoiceDialog?.dismiss()
+                binding.routeLoading.visibility = View.GONE
                 mapboxNavigation.unregisterRoutesObserver(routesObserver)
                 mapboxNavigation.unregisterLocationObserver(locationObserver)
                 mapboxNavigation.unregisterRouteProgressObserver(routeProgressObserver)
@@ -339,10 +438,12 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        loadSavedMapAppearance()
         initializeNavigationUi()
         initializeMap()
         initializeSearch()
         initializeControls()
+        binding.gpsQuality.post(gpsWatchdog)
 
         if (!isPublicTokenConfigured()) {
             showStatus(getString(R.string.token_missing), persist = true)
@@ -359,8 +460,18 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun loadSavedMapAppearance() {
+        val nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val defaultPreset =
+            if (nightMode == Configuration.UI_MODE_NIGHT_YES) LIGHT_PRESET_NIGHT else LIGHT_PRESET_DAY
+        val prefs = getSharedPreferences(APPEARANCE_PREFS_NAME, Context.MODE_PRIVATE)
+        currentLightPreset = prefs.getString(KEY_LIGHT_PRESET, defaultPreset) ?: defaultPreset
+        currentStyleTheme = prefs.getString(KEY_STYLE_THEME, STYLE_THEME_DEFAULT) ?: STYLE_THEME_DEFAULT
+    }
+
     private fun initializeNavigationUi() {
         viewportDataSource = MapboxNavigationViewportDataSource(binding.mapView.mapboxMap)
+        viewportDataSource.options.followingFrameOptions.defaultPitch = 55.0
         navigationCamera = NavigationCamera(
             binding.mapView.mapboxMap,
             binding.mapView.camera,
@@ -373,11 +484,31 @@ class MainActivity : AppCompatActivity() {
         navigationCamera.registerNavigationCameraStateChangeObserver { state ->
             binding.recenter.visibility = when (state) {
                 NavigationCameraState.FOLLOWING,
-                NavigationCameraState.TRANSITION_TO_FOLLOWING -> View.INVISIBLE
+                NavigationCameraState.TRANSITION_TO_FOLLOWING -> {
+                    autoFollowHandler.removeCallbacks(returnToFollowingRunnable)
+                    View.INVISIBLE
+                }
 
                 else -> View.VISIBLE
             }
         }
+
+        // Se l'utente sposta la mappa a mano, dopo una breve pausa la camera
+        // torna da sola a seguire il puntatore, come nei navigatori Mapbox.
+        binding.mapView.gestures.addOnMoveListener(object : OnMoveListener {
+            override fun onMoveBegin(detector: MoveGestureDetector) {
+                autoFollowHandler.removeCallbacks(returnToFollowingRunnable)
+            }
+
+            override fun onMove(detector: MoveGestureDetector): Boolean = false
+
+            override fun onMoveEnd(detector: MoveGestureDetector) {
+                autoFollowHandler.removeCallbacks(returnToFollowingRunnable)
+                if (activeGuidance && !explicitOverview) {
+                    autoFollowHandler.postDelayed(returnToFollowingRunnable, AUTO_FOLLOW_DELAY_MS)
+                }
+            }
+        })
 
         val landscape =
             resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -386,7 +517,7 @@ class MainActivity : AppCompatActivity() {
         viewportDataSource.followingPadding =
             if (landscape) landscapeFollowingPadding else followingPadding
 
-        val distanceFormatterOptions = DistanceFormatterOptions.Builder(this).build()
+        distanceFormatterOptions = DistanceFormatterOptions.Builder(this).build()
         maneuverApi = MapboxManeuverApi(MapboxDistanceFormatter(distanceFormatterOptions))
         tripProgressApi = MapboxTripProgressApi(
             TripProgressUpdateFormatter.Builder(this)
@@ -411,9 +542,7 @@ class MainActivity : AppCompatActivity() {
                 .build()
         )
         routeLineView = MapboxRouteLineView(
-            MapboxRouteLineViewOptions.Builder(this)
-                .routeLineBelowLayerId(ROAD_LABEL_LAYER_ID)
-                .build()
+            MapboxRouteLineViewOptions.Builder(this).build()
         )
         routeArrowView = MapboxRouteArrowView(RouteArrowOptions.Builder(this).build())
     }
@@ -434,19 +563,26 @@ class MainActivity : AppCompatActivity() {
                 .build()
         )
 
-        val nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val navigationStyle = if (nightMode == Configuration.UI_MODE_NIGHT_YES) {
-            NavigationStyles.NAVIGATION_NIGHT_STYLE
-        } else {
-            NavigationStyles.NAVIGATION_DAY_STYLE
-        }
-
-        binding.mapView.mapboxMap.loadStyle(navigationStyle) { style ->
-            addThreeDimensionalBuildings(style)
+        binding.mapView.mapboxMap.loadStyle(
+            style(Style.STANDARD) {
+                +rasterDemSource(TERRAIN_SOURCE_ID) {
+                    url(TERRAIN_TILESET_URL)
+                    tileSize(514)
+                }
+                +terrain(TERRAIN_SOURCE_ID) {
+                    exaggeration(TERRAIN_EXAGGERATION)
+                }
+            }
+        ) { style ->
+            applyStandardStyleConfiguration(style)
+            runCatching { addTrafficLayers(style) }.onFailure {
+                Log.w("DanieleNavigator", "Traffic layer unavailable", it)
+                binding.trafficButton.isEnabled = false
+                binding.trafficButton.text = getString(R.string.traffic_unavailable)
+            }
             routeLineView.initializeLayers(style)
             binding.mapView.gestures.addOnMapLongClickListener { destination ->
-                showDestinationMarker(destination)
-                requestRoute(destination)
+                if (!activeGuidance) requestRoute(destination)
                 true
             }
         }
@@ -460,20 +596,153 @@ class MainActivity : AppCompatActivity() {
             )
             puckBearingEnabled = true
             enabled = true
+            addOnIndicatorPositionChangedListener(indicatorPositionListener)
         }
     }
 
-    private fun addThreeDimensionalBuildings(style: Style) {
-        val buildings = fillExtrusionLayer(BUILDINGS_LAYER_ID, "composite") {
-            sourceLayer("building")
-            filter(eq(get("extrude"), literal("true")))
-            minZoom(14.0)
-            fillExtrusionColor(Color.parseColor("#B8C7D9"))
-            fillExtrusionHeight(get("height"))
-            fillExtrusionBase(get("min_height"))
-            fillExtrusionOpacity(0.78)
+    private fun addTrafficLayers(style: Style) {
+        style.addSource(vectorSource(TRAFFIC_SOURCE_ID) {
+            url("mapbox://mapbox.mapbox-traffic-v1")
+        })
+        TRAFFIC_COLORS.forEach { (level, color) ->
+            style.addLayer(lineLayer("daniele-traffic-$level", TRAFFIC_SOURCE_ID) {
+                sourceLayer("traffic")
+                slot("middle")
+                filter(eq(get("congestion"), literal(level)))
+                minZoom(10.0)
+                lineColor(color)
+                lineWidth(if (level == "low") 1.8 else 3.2)
+                lineOpacity(0.85)
+                lineOffset(1.5)
+            })
         }
-        style.addLayerBelow(buildings, ROAD_LABEL_LAYER_ID)
+        style.addLayer(lineLayer("daniele-traffic-closed", TRAFFIC_SOURCE_ID) {
+            sourceLayer("traffic")
+            slot("middle")
+            filter(eq(get("closed"), literal("yes")))
+            minZoom(10.0)
+            lineColor("#801C63")
+            lineWidth(4.0)
+            lineOffset(1.5)
+        })
+        updateTrafficVisibility(style)
+    }
+
+    private fun updateTrafficVisibility(style: Style) {
+        (TRAFFIC_COLORS.keys + "closed").forEach { level ->
+            style.getLayerAs<LineLayer>("daniele-traffic-$level")?.visibility(
+                if (trafficVisible) Visibility.VISIBLE else Visibility.NONE
+            )
+        }
+    }
+
+    private fun hasUsableFix(): Boolean {
+        val accuracy = lastRawAccuracy ?: return false
+        return lastRawFixTime != 0L &&
+            SystemClock.elapsedRealtime() - lastRawFixTime <= 10_000L &&
+            accuracy.isFinite() && accuracy in 0.0..50.0
+    }
+
+    // Lo stile Standard include già edifici 3D realistici, ombre e attraversamenti
+    // pedonali nativi: qui si applicano solo le preferenze di aspetto dell'utente.
+    private fun applyStandardStyleConfiguration(style: Style) {
+        applyLightPreset(style, currentLightPreset)
+        applyStyleTheme(style, currentStyleTheme)
+        style.setStyleImportConfigProperty(
+            STANDARD_STYLE_IMPORT_ID,
+            "show3dObjects",
+            Value.valueOf(true)
+        )
+        style.setStyleImportConfigProperty(
+            STANDARD_STYLE_IMPORT_ID,
+            "showPlaceLabels",
+            Value.valueOf(true)
+        )
+        style.setStyleImportConfigProperty(
+            STANDARD_STYLE_IMPORT_ID,
+            "showRoadLabels",
+            Value.valueOf(true)
+        )
+        style.setStyleImportConfigProperty(
+            STANDARD_STYLE_IMPORT_ID,
+            "showPointOfInterestLabels",
+            Value.valueOf(true)
+        )
+        style.setStyleImportConfigProperty(
+            STANDARD_STYLE_IMPORT_ID,
+            "showLandmarkIcons",
+            Value.valueOf(true)
+        )
+    }
+
+    private fun applyLightPreset(style: Style, preset: String) {
+        style.setStyleImportConfigProperty(
+            STANDARD_STYLE_IMPORT_ID,
+            "lightPreset",
+            Value.valueOf(preset)
+        )
+    }
+
+    private fun applyStyleTheme(style: Style, theme: String) {
+        style.setStyleImportConfigProperty(
+            STANDARD_STYLE_IMPORT_ID,
+            "theme",
+            Value.valueOf(theme)
+        )
+    }
+
+    private fun persistMapAppearance() {
+        getSharedPreferences(APPEARANCE_PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_LIGHT_PRESET, currentLightPreset)
+            .putString(KEY_STYLE_THEME, currentStyleTheme)
+            .apply()
+    }
+
+    private fun showMapCustomizationSheet() {
+        val sheetBinding = SheetMapCustomizationBinding.inflate(layoutInflater)
+        val dialog = BottomSheetDialog(this)
+        dialog.setContentView(sheetBinding.root)
+
+        sheetBinding.lightPresetToggle.check(
+            when (currentLightPreset) {
+                LIGHT_PRESET_DAWN -> sheetBinding.presetDawn.id
+                LIGHT_PRESET_DUSK -> sheetBinding.presetDusk.id
+                LIGHT_PRESET_NIGHT -> sheetBinding.presetNight.id
+                else -> sheetBinding.presetDay.id
+            }
+        )
+        sheetBinding.themeToggle.check(
+            when (currentStyleTheme) {
+                STYLE_THEME_FADED -> sheetBinding.themeFaded.id
+                STYLE_THEME_MONOCHROME -> sheetBinding.themeMonochrome.id
+                else -> sheetBinding.themeStandard.id
+            }
+        )
+
+        sheetBinding.lightPresetToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            currentLightPreset = when (checkedId) {
+                sheetBinding.presetDawn.id -> LIGHT_PRESET_DAWN
+                sheetBinding.presetDusk.id -> LIGHT_PRESET_DUSK
+                sheetBinding.presetNight.id -> LIGHT_PRESET_NIGHT
+                else -> LIGHT_PRESET_DAY
+            }
+            binding.mapView.mapboxMap.style?.let { applyLightPreset(it, currentLightPreset) }
+            persistMapAppearance()
+        }
+
+        sheetBinding.themeToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            currentStyleTheme = when (checkedId) {
+                sheetBinding.themeFaded.id -> STYLE_THEME_FADED
+                sheetBinding.themeMonochrome.id -> STYLE_THEME_MONOCHROME
+                else -> STYLE_THEME_DEFAULT
+            }
+            binding.mapView.mapboxMap.style?.let { applyStyleTheme(it, currentStyleTheme) }
+            persistMapAppearance()
+        }
+
+        dialog.show()
     }
 
     private fun initializeSearch() {
@@ -597,10 +866,16 @@ class MainActivity : AppCompatActivity() {
     private fun initializeControls() {
         binding.stop.setOnClickListener { stopActiveGuidance() }
         binding.recenter.setOnClickListener {
+            if (!firstLocationReceived) return@setOnClickListener
+            explicitOverview = false
+            autoFollowHandler.removeCallbacks(returnToFollowingRunnable)
             navigationCamera.requestNavigationCameraToFollowing()
             binding.routeOverview.showTextAndExtend(BUTTON_ANIMATION_DURATION)
         }
         binding.routeOverview.setOnClickListener {
+            if (!activeGuidance) return@setOnClickListener
+            explicitOverview = true
+            autoFollowHandler.removeCallbacks(returnToFollowingRunnable)
             navigationCamera.requestNavigationCameraToOverview()
             binding.recenter.showTextAndExtend(BUTTON_ANIMATION_DURATION)
         }
@@ -610,6 +885,9 @@ class MainActivity : AppCompatActivity() {
         binding.soundButton.unmute()
 
         binding.clearSearch.setOnClickListener {
+            routeRequestGeneration++
+            routeChoiceDialog?.dismiss()
+            binding.routeLoading.visibility = View.GONE
             ignoreSearchTextChanges = true
             binding.searchInput.setText("")
             ignoreSearchTextChanges = false
@@ -619,6 +897,13 @@ class MainActivity : AppCompatActivity() {
             showStatus(getString(R.string.map_hint_ready), persist = true)
         }
 
+        binding.trafficButton.setOnClickListener {
+            trafficVisible = !trafficVisible
+            binding.trafficButton.text = getString(
+                if (trafficVisible) R.string.traffic_on else R.string.traffic_off
+            )
+            binding.mapView.mapboxMap.style?.let { updateTrafficVisibility(it) }
+        }
         binding.mapModeButton.setOnClickListener {
             threeDimensionalMode = !threeDimensionalMode
             binding.mapModeButton.text = if (threeDimensionalMode) "3D" else "2D"
@@ -626,14 +911,24 @@ class MainActivity : AppCompatActivity() {
                 if (threeDimensionalMode) R.string.map_mode_3d else R.string.map_mode_2d
             )
 
-            val currentZoom = binding.mapView.mapboxMap.cameraState.zoom
-            binding.mapView.mapboxMap.setCamera(
-                CameraOptions.Builder()
-                    .pitch(if (threeDimensionalMode) 55.0 else 0.0)
-                    .zoom(if (threeDimensionalMode) maxOf(15.0, currentZoom) else currentZoom)
-                    .build()
+            viewportDataSource.followingPitchPropertyOverride(if (threeDimensionalMode) null else 0.0)
+            viewportDataSource.evaluate()
+            explicitOverview = false
+            if (firstLocationReceived) {
+                navigationCamera.requestNavigationCameraToFollowing()
+            } else {
+                binding.mapView.mapboxMap.setCamera(
+                    CameraOptions.Builder().pitch(if (threeDimensionalMode) 55.0 else 0.0).build()
+                )
+            }
+            binding.mapView.mapboxMap.style?.setStyleImportConfigProperty(
+                STANDARD_STYLE_IMPORT_ID,
+                "show3dObjects",
+                Value.valueOf(threeDimensionalMode)
             )
         }
+
+        binding.customizeButton.setOnClickListener { showMapCustomizationSheet() }
     }
 
     private fun Int?.orZero(): Int = this ?: 0
@@ -646,7 +941,6 @@ class MainActivity : AppCompatActivity() {
         binding.searchInput.clearFocus()
         binding.searchResultsCard.visibility = View.GONE
         hideKeyboard()
-        showDestinationMarker(coordinate)
         showStatus(getString(R.string.destination_selected, name), persist = true)
         requestRoute(coordinate)
     }
@@ -670,7 +964,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("MissingPermission")
     private fun startTripSessionWhenReady() {
-        if (!navigationAttached || tripSessionStarted || !hasPreciseLocationPermission()) {
+        if (!navigationAttached || tripSessionStarted || !hasPreciseLocationPermission() || !isPublicTokenConfigured()) {
             return
         }
         mapboxNavigation.startTripSession()
@@ -684,12 +978,17 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (activeGuidance || !navigationAttached) return
+        val requestGeneration = ++routeRequestGeneration
+        routeChoiceDialog?.dismiss()
+        binding.routeLoading.visibility = View.GONE
         val originLocation = navigationLocationProvider.lastLocation
-        if (originLocation == null) {
+        if (originLocation == null || !hasUsableFix()) {
             Toast.makeText(this, R.string.gps_not_ready, Toast.LENGTH_SHORT).show()
             return
         }
 
+        showDestinationMarker(destination)
         val origin = Point.fromLngLat(originLocation.longitude, originLocation.latitude)
         showStatus(getString(R.string.route_calculating), persist = true)
         binding.routeLoading.visibility = View.VISIBLE
@@ -699,8 +998,19 @@ class MainActivity : AppCompatActivity() {
             .applyLanguageAndVoiceUnitOptions(this)
             .language(Locale.ITALIAN.language)
             .coordinatesList(listOf(origin, destination))
+            .alternatives(true)
+            .annotationsList(
+                listOf(
+                    DirectionsCriteria.ANNOTATION_CONGESTION_NUMERIC,
+                    DirectionsCriteria.ANNOTATION_DISTANCE,
+                    DirectionsCriteria.ANNOTATION_MAXSPEED
+                )
+            )
 
-        originLocation.bearing?.let { bearing ->
+        originLocation.bearing?.takeIf {
+            it.isFinite() && it >= 0.0 && it < 360.0 &&
+                (lastRawSpeed ?: 0.0) >= 3.0 && (lastRawAccuracy ?: 100.0) <= 25.0
+        }?.let { bearing ->
             optionsBuilder.bearingsList(
                 listOf(
                     Bearing.builder()
@@ -716,6 +1026,7 @@ class MainActivity : AppCompatActivity() {
             optionsBuilder.build(),
             object : NavigationRouterCallback {
                 override fun onCanceled(routeOptions: RouteOptions, routerOrigin: String) {
+                    if (requestGeneration != routeRequestGeneration || isDestroyed) return
                     binding.routeLoading.visibility = View.GONE
                     showStatus(getString(R.string.route_cancelled))
                 }
@@ -724,6 +1035,7 @@ class MainActivity : AppCompatActivity() {
                     reasons: List<RouterFailure>,
                     routeOptions: RouteOptions
                 ) {
+                    if (requestGeneration != routeRequestGeneration || isDestroyed) return
                     binding.routeLoading.visibility = View.GONE
                     showStatus(getString(R.string.route_error), persist = true)
                     Toast.makeText(
@@ -737,10 +1049,73 @@ class MainActivity : AppCompatActivity() {
                     routes: List<NavigationRoute>,
                     routerOrigin: String
                 ) {
-                    beginActiveGuidance(routes)
+                    if (requestGeneration != routeRequestGeneration || isDestroyed || !navigationAttached) return
+                    if (routes.isEmpty()) {
+                        binding.routeLoading.visibility = View.GONE
+                        showStatus(getString(R.string.route_error), persist = true)
+                        return
+                    }
+                    if (routes.size > 1) {
+                        binding.routeLoading.visibility = View.GONE
+                        showRouteChoice(routes)
+                    } else {
+                        beginActiveGuidance(routes)
+                    }
                 }
             }
         )
+    }
+
+    private fun showRouteChoice(routes: List<NavigationRoute>) {
+        val sheetBinding = SheetRouteChoiceBinding.inflate(layoutInflater)
+        val dialog = BottomSheetDialog(this)
+        routeChoiceDialog = dialog
+        val generation = routeRequestGeneration
+        var routeChosen = false
+
+        routes.forEachIndexed { index, route ->
+            val optionButton = MaterialButton(this).apply {
+                text = formatRouteSummary(route, isFastest = index == 0)
+                setTextColor(getColor(R.color.nav_white))
+                backgroundTintList = ColorStateList.valueOf(getColor(R.color.nav_sheet_option_idle))
+                cornerRadius = (16 * pixelDensity).toInt()
+                setAllCaps(false)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (10 * pixelDensity).toInt() }
+                setOnClickListener {
+                    routeChosen = true
+                    dialog.dismiss()
+                    val reordered = if (index == 0) {
+                        routes
+                    } else {
+                        listOf(route) + routes.filterIndexed { i, _ -> i != index }
+                    }
+                    if (generation == routeRequestGeneration && navigationAttached && !isDestroyed) {
+                        beginActiveGuidance(reordered)
+                    }
+                }
+            }
+            sheetBinding.routeOptionsContainer.addView(optionButton)
+        }
+
+        dialog.setOnDismissListener {
+            if (routeChoiceDialog === dialog) routeChoiceDialog = null
+            if (!routeChosen && generation == routeRequestGeneration && !isDestroyed) {
+                destinationAnnotationManager.deleteAll()
+                showStatus(getString(R.string.route_cancelled))
+            }
+        }
+        dialog.setContentView(sheetBinding.root)
+        dialog.show()
+    }
+
+    private fun formatRouteSummary(route: NavigationRoute, isFastest: Boolean): String {
+        val minutes = (route.directionsRoute.duration() / 60).roundToInt()
+        val km = route.directionsRoute.distance() / 1000
+        val summary = getString(R.string.route_choice_summary, minutes, km)
+        return if (isFastest) "$summary · ${getString(R.string.route_choice_fastest)}" else summary
     }
 
     private fun beginActiveGuidance(routes: List<NavigationRoute>) {
@@ -756,12 +1131,18 @@ class MainActivity : AppCompatActivity() {
         binding.routeOverview.visibility = View.VISIBLE
         binding.tripProgressCard.visibility = View.VISIBLE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        navigationCamera.requestNavigationCameraToOverview()
+        explicitOverview = false
+        viewportDataSource.onRouteChanged(routes.first())
+        viewportDataSource.evaluate()
+        navigationCamera.requestNavigationCameraToFollowing()
     }
 
     private fun stopActiveGuidance() {
         if (!activeGuidance) return
 
+        routeRequestGeneration++
+        explicitOverview = false
+        autoFollowHandler.removeCallbacks(returnToFollowingRunnable)
         activeGuidance = false
         mapboxNavigation.setNavigationRoutes(emptyList())
         binding.routeLoading.visibility = View.GONE
@@ -839,7 +1220,12 @@ class MainActivity : AppCompatActivity() {
             !getString(R.string.mapbox_access_token).contains("not-configured")
 
     override fun onDestroy() {
+        routeRequestGeneration++
+        routeChoiceDialog?.dismiss()
+        binding.gpsQuality.removeCallbacks(gpsWatchdog)
+        binding.mapView.location.removeOnIndicatorPositionChangedListener(indicatorPositionListener)
         binding.statusHint.removeCallbacks(hideStatusRunnable)
+        autoFollowHandler.removeCallbacks(returnToFollowingRunnable)
         destinationAnnotationManager.deleteAll()
         maneuverApi.cancel()
         routeLineApi.cancel()

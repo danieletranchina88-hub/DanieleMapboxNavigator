@@ -2,13 +2,22 @@
 
 Navigatore Android personale basato su Mapbox Navigation SDK. Usa la posizione reale del telefono e offre un'esperienza turn-by-turn completa in italiano.
 
-## Funzioni incluse (v0.2.0)
+## Funzioni incluse (v0.4.0 — candidata al collaudo)
 
 - GPS reale con map matching sulla strada.
 - Barra di ricerca Mapbox con suggerimenti per indirizzi, luoghi e punti di interesse.
 - Selezione diretta del risultato e calcolo immediato del percorso.
 - Selezione della destinazione con pressione prolungata sulla mappa.
-- Edifici 3D, visuale inclinata e pulsante rapido per passare tra mappa 2D e 3D.
+- Stile Mapbox Standard: la stessa estetica e precisione cartografica di Mapbox, con
+  edifici 3D fotorealistici (ombre e luce in tempo reale), landmark 3D, attraversamenti
+  pedonali e resa stradale nativi, senza livelli personalizzati "fatti a mano".
+- Rilievo del terreno in 3D (Mapbox Terrain-DEM) per colline e dislivelli reali, e
+  percorso colorato in base al traffico reale (verde/giallo/rosso) durante la guida.
+- Percorsi alternativi: quando disponibili, un pannello permette di scegliere tra
+  più opzioni (tempo e distanza) prima di iniziare la guida.
+- Indicatore di velocità attuale e limite di velocità della strada, quando disponibile.
+- Visuale inclinata e pulsante rapido per passare tra mappa 2D (piatta) e 3D (edifici in
+  rilievo con illuminazione realistica).
 - Indicatore grafico della destinazione sulla mappa.
 - Interfaccia personalizzata con barra flottante, pannello risultati e comandi compatti.
 - Percorso automobilistico con traffico e ricalcolo automatico fuori rotta.
@@ -16,9 +25,21 @@ Navigatore Android personale basato su Mapbox Navigation SDK. Usa la posizione r
 - Istruzioni grafiche e vocali in italiano.
 - Tempo di arrivo, tempo residuo e distanza residua.
 - Comandi per ricentrare la mappa, vedere l'intero percorso, silenziare la voce e terminare la navigazione.
-- Stile Mapbox Navigation automatico chiaro/scuro in base al tema del telefono.
+- Preset di luce Mapbox Standard (giorno/notte) automatico in base al tema del telefono.
 - Supporto Android 6.0+ (`minSdk 23`) e dispositivi Android con pagine di memoria da 16 KB.
 - Workflow GitHub Actions manuale per produrre un APK di debug scaricabile.
+
+## Novità v0.4.0
+
+- Traffico sulle strade circostanti con dati Mapbox Traffic v1: verde, giallo, arancio e rosso secondo il livello di congestione, viola per le chiusure segnalate. Le strade senza colore possono essere prive di dati; aggiornamenti circa ogni 8 minuti secondo Mapbox.
+- Modalità 2D/3D persistente nel tracking, inquadratura adattiva delle manovre e avvio in modalità following.
+- Indicatore della qualità GPS (accuratezza stimata, segnale debole o assente), con controllo della freschezza dei fix e vincolo di direzione solo quando in movimento.
+- Protezione da risposte obsolete del routing, annullamento reale della scelta di percorso, e aggiornamento della linea percorsa.
+- Conserva Mapbox Standard, terreno 3D, personalizzazione dell'illuminazione, percorsi alternativi e velocità/limiti ove disponibili.
+
+## Collaudo prima dell'uso su strada
+
+Eseguire lint, test e compilazione APK. Su dispositivo verificare GPS debole e assente, perdita della connessione, aggiornamento del traffico, percorsi alternativi, rotazione schermo, voce, manovre e ricalcolo. Non fare affidamento esclusivo sull'app prima di una prova controllata.
 
 ## Requisiti
 
@@ -73,9 +94,7 @@ Mapbox applica le condizioni e le soglie del piano associato all'account. Verifi
 ## Roadmap
 
 - Preferiti Casa e Lavoro.
-- Percorsi alternativi.
-- Limiti di velocità e avvisi.
-- Punti di riferimento 3D avanzati.
+- Avvisi avanzati e verifica della copertura dei limiti di velocità.
 - Android Auto.
 - Cache predittiva e mappe offline.
 - Interfaccia personalizzata in stile infotainment automobilistico.

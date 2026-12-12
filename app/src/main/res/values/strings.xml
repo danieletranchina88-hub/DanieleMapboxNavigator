@@ -21,4 +21,24 @@
     <string name="map_mode_3d">Modalità mappa 3D</string>
     <string name="map_mode_2d">Modalità mappa 2D</string>
     <string name="destination_selected">Destinazione: %1$s</string>
+    <string name="customize_map">Personalizza aspetto mappa</string>
+    <string name="customize_title">Aspetto della mappa</string>
+    <string name="customize_light_preset">Preset di luce</string>
+    <string name="customize_theme">Tema colori</string>
+    <string name="light_preset_dawn">Alba</string>
+    <string name="light_preset_day">Giorno</string>
+    <string name="light_preset_dusk">Tramonto</string>
+    <string name="light_preset_night">Notte</string>
+    <string name="style_theme_default">Standard</string>
+    <string name="style_theme_faded">Sfumato</string>
+    <string name="style_theme_monochrome">Monocromatico</string>
+    <string name="route_choice_title">Scegli il percorso</string>
+    <string name="route_choice_summary">%1$d min · %2$.1f km</string>
+    <string name="route_choice_fastest">Più veloce</string>
+    <string name="traffic_on">Traffico ON</string>
+    <string name="traffic_off">Traffico OFF</string>
+    <string name="traffic_unavailable">Traffico N/D</string>
+    <string name="gps_no_signal">GPS · segnale assente</string>
+    <string name="gps_weak_signal">GPS · precisione bassa</string>
+    <string name="gps_accuracy">GPS · ±%1$d m</string>
 </resources>
