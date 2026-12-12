@@ -2,7 +2,7 @@
 
 Navigatore Android personale basato su Mapbox Navigation SDK. Usa la posizione reale del telefono e offre un'esperienza turn-by-turn completa in italiano.
 
-## Funzioni incluse (v0.2.0)
+## Funzioni incluse (v0.4.0 — candidata al collaudo)
 
 - GPS reale con map matching sulla strada.
 - Barra di ricerca Mapbox con suggerimenti per indirizzi, luoghi e punti di interesse.
@@ -28,6 +28,18 @@ Navigatore Android personale basato su Mapbox Navigation SDK. Usa la posizione r
 - Preset di luce Mapbox Standard (giorno/notte) automatico in base al tema del telefono.
 - Supporto Android 6.0+ (`minSdk 23`) e dispositivi Android con pagine di memoria da 16 KB.
 - Workflow GitHub Actions manuale per produrre un APK di debug scaricabile.
+
+## Novità v0.4.0
+
+- Traffico sulle strade circostanti con dati Mapbox Traffic v1: verde, giallo, arancio e rosso secondo il livello di congestione, viola per le chiusure segnalate. Le strade senza colore possono essere prive di dati; aggiornamenti circa ogni 8 minuti secondo Mapbox.
+- Modalità 2D/3D persistente nel tracking, inquadratura adattiva delle manovre e avvio in modalità following.
+- Indicatore della qualità GPS (accuratezza stimata, segnale debole o assente), con controllo della freschezza dei fix e vincolo di direzione solo quando in movimento.
+- Protezione da risposte obsolete del routing, annullamento reale della scelta di percorso, e aggiornamento della linea percorsa.
+- Conserva Mapbox Standard, terreno 3D, personalizzazione dell'illuminazione, percorsi alternativi e velocità/limiti ove disponibili.
+
+## Collaudo prima dell'uso su strada
+
+Eseguire lint, test e compilazione APK. Su dispositivo verificare GPS debole e assente, perdita della connessione, aggiornamento del traffico, percorsi alternativi, rotazione schermo, voce, manovre e ricalcolo. Non fare affidamento esclusivo sull'app prima di una prova controllata.
 
 ## Requisiti
 
@@ -82,9 +94,7 @@ Mapbox applica le condizioni e le soglie del piano associato all'account. Verifi
 ## Roadmap
 
 - Preferiti Casa e Lavoro.
-- Percorsi alternativi.
-- Limiti di velocità e avvisi.
-- Punti di riferimento 3D avanzati.
+- Avvisi avanzati e verifica della copertura dei limiti di velocità.
 - Android Auto.
 - Cache predittiva e mappe offline.
 - Interfaccia personalizzata in stile infotainment automobilistico.
